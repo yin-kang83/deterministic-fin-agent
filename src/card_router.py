@@ -17,23 +17,42 @@ from __future__ import annotations
 
 import json
 import pathlib
+import tempfile
 from typing import Any
 
 # 本仓自包含：卡库默认取仓库内 cards/，不读产品仓路径
 CARDS_DIR = pathlib.Path(__file__).resolve().parent.parent / "cards"
 
 
+class CardLoadError(RuntimeError):
+    """卡库加载失败（坏卡不静默丢）。"""
+
+
 def load_cards(cards_dir: pathlib.Path | None = None) -> list[dict[str, Any]]:
+    """加载卡库。
+
+    **坏卡不静默丢**：任何一张卡解析失败或缺 card_id 都直接抛 CardLoadError，
+    把文件名与原因一并报出。静默丢卡最危险的地方在于：少一张卡 → 命中集合变了
+    → 优先级/冲突的结论在无人察觉的情况下改变。
+    """
     d = cards_dir or CARDS_DIR
-    out = []
+    if not d.exists():
+        raise CardLoadError(f"卡库目录不存在：{d}")
+    out: list[dict[str, Any]] = []
+    bad: list[str] = []
     for f in sorted(d.glob("*.json")):
         try:
             c = json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 —— 汇总后统一报出
+            bad.append(f"{f.name}: JSON 解析失败（{type(exc).__name__}: {exc}）")
             continue
-        if c.get("card_id"):
-            c["_file"] = f.name
-            out.append(c)
+        if not isinstance(c, dict) or not c.get("card_id"):
+            bad.append(f"{f.name}: 缺 card_id")
+            continue
+        c["_file"] = f.name
+        out.append(c)
+    if bad:
+        raise CardLoadError("卡库加载失败（不静默丢卡）：\n  " + "\n  ".join(bad))
     return out
 
 
@@ -115,9 +134,20 @@ def _selftest() -> int:
     chk("无卡适用即拒绝", r4["放行"] is False and "fail-closed" in r4["原因"], r4)
 
     # ⑤ 真卡库能加载，且每张卡都有 card_id
-    real = load_cards()
-    chk("卡库目录存在（可为空）", CARDS_DIR.exists(), str(CARDS_DIR))
+    chk("卡库目录存在", CARDS_DIR.exists(), str(CARDS_DIR))
+    real = load_cards() if CARDS_DIR.exists() else []
     chk("每张卡有 card_id", all(c.get("card_id") for c in real), len(real))
+    chk("卡库非空（有真实卡可路由）", len(real) > 0, len(real))
+
+    # ⑥ 坏卡不静默丢：加载失败必须报错（少一张卡 → 路由结论悄悄变了）
+    with tempfile.TemporaryDirectory() as td:
+        bad_dir = pathlib.Path(td)
+        (bad_dir / "broken.json").write_text("{ 不是合法 JSON", encoding="utf-8")
+        try:
+            load_cards(bad_dir)
+            chk("坏卡加载报错（不静默丢卡）", False, "未抛 CardLoadError")
+        except CardLoadError as e:
+            chk("坏卡加载报错（不静默丢卡）", "broken.json" in str(e), str(e)[:60])
 
     print(f"多卡路由自检：{ok} 项通过，{len(fail)} 项失败（卡库 {len(real)} 张）")
     for f in fail:

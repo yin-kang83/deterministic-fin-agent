@@ -162,22 +162,27 @@ def _selftest() -> int:
             fail.append(f"{name} → {got}")
 
     # ① 小额时两种通解必然一致（都是精确算术）
+    # 全局精度是**进程级**状态：改了就必须在任何情况下还原（含中途抛错），
+    # 否则自检失败会把别的模块的算术精度一起改掉。
     d = decimal.getcontext().prec
-    decimal.getcontext().prec = 28
-    a = general_solution("1000", ["0.05"] * 5, ["100"] * 5)
-    h = horner("1000", ["0.05"] * 5, ["100"] * 5)
-    chk("大额前：通解=嵌套", a == h, (a, h))
+    try:
+        decimal.getcontext().prec = 28
+        a = general_solution("1000", ["0.05"] * 5, ["100"] * 5)
+        h = horner("1000", ["0.05"] * 5, ["100"] * 5)
+        chk("大额前：通解=嵌套", a == h, (a, h))
 
-    # ② 大额时出现相消：原始通解与嵌套形式不一致
-    # 要暴露相消，必须让**结果远小于中间量**：构造「每期支付恰好等于期内本息」，
-    # 使余额恒为 0；此时原始通解要算 1e20·1.05^20 − 1e20·1.05^20 这种巨数相减。
-    decimal.getcontext().prec = 15
-    A0 = Decimal("1" + "0" * 20)
-    ii = ["0.05"] * 20
-    C = [str(A0 * Decimal("1.05"))] + ["0"] * 19
-    g = general_solution(A0, ii, C)
-    hh = horner(A0, ii, C)
-    decimal.getcontext().prec = d
+        # ② 大额时出现相消：原始通解与嵌套形式不一致
+        # 要暴露相消，必须让**结果远小于中间量**：构造「每期支付恰好等于期内本息」，
+        # 使余额恒为 0；此时原始通解要算 1e20·1.05^20 − 1e20·1.05^20 这种巨数相减。
+        decimal.getcontext().prec = 15
+        A0 = Decimal("1" + "0" * 20)
+        ii = ["0.05"] * 20
+        C = [str(A0 * Decimal("1.05"))] + ["0"] * 19
+        g = general_solution(A0, ii, C)
+        hh = horner(A0, ii, C)
+    finally:
+        decimal.getcontext().prec = d
+
     # 精确断言：余额应恒为 0。嵌套形式给出精确 0；原始通解因巨数相消留下残渣。
     # 修正后的结论（原断言错了，见下）：
     #   Decimal 是十进制任意精度，**不会**像 float 那样因巨数相减丢有效位。
