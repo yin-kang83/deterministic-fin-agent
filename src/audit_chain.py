@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from decimal import Decimal, getcontext
+from decimal import Decimal, ROUND_HALF_UP, getcontext
 from typing import Any
 
 getcontext().prec = 28
@@ -35,7 +35,11 @@ class Money:
     def __init__(self, x: Any):
         if isinstance(x, float):
             raise TypeError("金额不得用 float 构造（会引入二进制误差），请用 str 或 Decimal")
-        self.v = Decimal(str(x)).quantize(Decimal("0.01"))
+        # 舍入口径与 tax_atoms.quantize_cents 保持一致（ROUND_HALF_UP）：
+        # Decimal 默认是 ROUND_HALF_EVEN，会让同一笔金额在两处算出两个结果
+        # （Money("0.025") = 0.02，而 quantize_cents("0.025") = 0.03）。
+        self.v = Decimal(str(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
 
     def __add__(self, o: "Money") -> "Money":
         return Money(self.v + o.v)
