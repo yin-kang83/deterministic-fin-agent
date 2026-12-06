@@ -22,6 +22,7 @@ src/       最小实现（audit_chain.py 哈希链+Decimal / card_router.py 多�
            boundary.py 控制位边界 / state_machine.py 状态机 / recurrence.py 差分方程 /
            actuarial.py 精算形式 / stable_forms.py 形式选择规则）
 cases/     构造案例（输入文本 + 事实集 + 期望输出 + 依据），全部人工可复核
+cards/     规则卡库（多卡路由的输入：card_id / priority / 触发条件 / 规则），与 cases/ 的案例对应
 tests/     断言（每条能力都必须有能推翻它的用例）
 scripts/   演示与造数脚本
 ```
@@ -72,6 +73,8 @@ scripts/   演示与造数脚本
 python -m tests.test_integration     # 跨模块自检：6 项
 python -m tests.test_vendored        # 与产品实现的一致性检查（产品仓不存在时自动跳过并明示）
 python tests/test_atoms_tax.py       # 原子能力扩展断言：9 项
+python tests/test_cases.py           # cases/ 案例断言：4 项（含「声明的断言必须存在」元断言）
+python src/card_router.py            # 多卡路由模块自检：10 项（读仓库内 cards/）
 ```
 
 ## 明确不做
